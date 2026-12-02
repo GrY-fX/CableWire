@@ -1,7 +1,9 @@
 import type {
   Cable,
   Element,
+  ImageAsset,
   Junction,
+  Mask,
   ProjectDoc,
   Sheet,
   SheetText,
@@ -17,6 +19,8 @@ export interface TableTypes {
   junctions: Junction;
   texts: SheetText;
   cables: Cable;
+  images: ImageAsset;
+  masks: Mask;
 }
 
 export type Table = keyof TableTypes;
@@ -28,6 +32,8 @@ export const TABLES: readonly Table[] = [
   'junctions',
   'texts',
   'cables',
+  'images',
+  'masks',
 ];
 
 /** Field updates; a field set to `undefined` is removed. */

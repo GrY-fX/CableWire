@@ -33,6 +33,7 @@
   import ConflictsPanel from './ConflictsPanel.svelte';
   import SchematicCanvas from './SchematicCanvas.svelte';
   import SchemaProperties from './SchemaProperties.svelte';
+  import PdfImportDialog from './PdfImportDialog.svelte';
   import { loadAutoConnect, saveAutoConnect } from './preferences.ts';
   import { loadSheetFormat } from './sheetFormat.ts';
   import SheetTabs from './SheetTabs.svelte';
@@ -56,7 +57,13 @@
   let notice = $state<{ kind: 'info' | 'error'; lines: string[] } | undefined>();
 
   onMount(() => {
-    const unsubscribe = editor.subscribe(() => version++);
+    // Straighten and fit end on their second click: say why when it did not work.
+    let aligning = false;
+    const unsubscribe = editor.subscribe(() => {
+      version++;
+      if (aligning && editor.tool === 'select') showError();
+      aligning = editor.tool === 'straighten' || editor.tool === 'fit';
+    });
     const unwatch = store.subscribe((doc) => {
       if (!autosave) return;
       saveState = 'pending';
@@ -142,11 +149,17 @@
         ? view.wiring
           ? 'Clic su un terminale o un filo per finire · clic nel vuoto fissa una piega · Backspace la toglie · Esc annulla.'
           : 'Clic su un terminale, una giunzione o un filo per iniziare · Esc per tornare a Seleziona.'
-        : view.highlight
-          ? `Potenziale: ${view.highlight.wires} fili su ${view.highlight.sheets} ${view.highlight.sheets === 1 ? 'foglio' : 'fogli'} · trascina le maniglie per spostare i tratti o ricollegare i capi.`
-          : view.count
-            ? `${view.count} selezionati · trascina per spostare · R ruota · M specchia · Canc elimina · Ctrl+C/V copia.`
-            : 'Scegli un simbolo dalla libreria · W o clic su un terminale libero per un filo · trascina su area vuota per selezionare.',
+        : view.tool === 'mask'
+          ? 'Trascina per una copertura rettangolare · oppure clic punto per punto, poi doppio clic, Invio o clic sul primo punto · Backspace toglie un punto · Esc annulla.'
+          : view.tool === 'straighten'
+            ? 'Raddrizza: clic su due punti di una linea che deve essere orizzontale o verticale (es. il bordo della cornice) · Esc annulla.'
+            : view.tool === 'fit'
+              ? 'Adatta: clic su due angoli opposti della cornice originale · Esc annulla.'
+              : view.highlight
+                ? `Potenziale: ${view.highlight.wires} fili su ${view.highlight.sheets} ${view.highlight.sheets === 1 ? 'foglio' : 'fogli'} · trascina le maniglie per spostare i tratti o ricollegare i capi.`
+                : view.count
+                  ? `${view.count} selezionati · trascina per spostare · R ruota · M specchia · Canc elimina · Ctrl+C/V copia.`
+                  : 'Scegli un simbolo dalla libreria · W o clic su un terminale libero per un filo · trascina su area vuota per selezionare.',
   );
 
   // Symbol changed in the library while the project has another version (E4).
@@ -459,6 +472,25 @@
     }
   }
 
+  let pdfImport: PdfImportDialog | undefined = $state();
+
+  function importPdf() {
+    menu = undefined;
+    void pdfImport?.open();
+  }
+
+  function pdfImported(sheetId: SheetId, count: number) {
+    editor.setSheet(sheetId);
+    canvas?.fit();
+    notice = {
+      kind: 'info',
+      lines: [
+        count === 1 ? 'Importata 1 pagina.' : `Importate ${count} pagine.`,
+        'Nella scheda Foglio: raddrizza o adatta lo sfondo alla cornice e regola la trasparenza. Lo strumento Copertura (C) nasconde le parti da ridisegnare.',
+      ],
+    };
+  }
+
   async function print(all: boolean) {
     menu = undefined;
     const sheets = all ? store.doc.sheetOrder : [editor.sheetId];
@@ -534,6 +566,11 @@
         class:active={view.tool === 'text'}
         title="Testo libero (T): clic sul foglio, poi scrivi nel pannello"
         onclick={() => editor.setTool('text')}>T Testo</button
+      >
+      <button
+        class:active={view.tool === 'mask'}
+        title="Copertura (C): trascina per un rettangolo, oppure clic punto per punto per un poligono"
+        onclick={() => editor.setTool('mask')}>▭ Copertura</button
       >
       <span class="sep"></span>
       <button
@@ -635,6 +672,11 @@
               title="Seleziona un morsetto per scegliere la morsettiera"
               >Morsetti della morsettiera selezionata</button
             >
+            <div class="menu-label">Importa</div>
+            <button
+              title="Ogni pagina diventa lo sfondo di un nuovo foglio, da coprire e ridisegnare"
+              onclick={importPdf}>PDF come fogli…</button
+            >
             <div class="menu-label">Esporta</div>
             <button onclick={() => exportPdf(true)}
               >PDF di tutti i fogli (con i rimandi cliccabili)</button
@@ -706,6 +748,13 @@
     <SchemaProperties bind:this={properties} {editor} {version} {titleBlocks} />
   </aside>
 </div>
+
+<PdfImportDialog
+  bind:this={pdfImport}
+  {store}
+  onimported={pdfImported}
+  onerror={(lines) => (notice = { kind: 'error', lines })}
+/>
 
 <dialog bind:this={tablesDialog}>
   <p>

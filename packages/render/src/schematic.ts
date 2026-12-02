@@ -25,12 +25,39 @@ export interface SchematicOverlayOptions {
   handles?: readonly Point[] | undefined;
   /** Wires that automatic connection would create, drawn dashed. */
   autoLinks?: readonly (readonly [Point, Point])[] | undefined;
+  /** Mask being drawn, as a closed outline. */
+  maskPreview?: readonly Point[] | undefined;
+  /** Clicks for straightening or fitting the background, joined up to the cursor. */
+  alignPreview?: readonly Point[] | undefined;
 }
+
+const polyline = (points: readonly Point[], closed: boolean) =>
+  points.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join('') + (closed ? 'Z' : '');
 
 /** Editing aids drawn above a sheet scene, in the overlay layer. */
 export function buildSchematicOverlay(options: SchematicOverlayOptions): SceneItem[] {
   const items: SceneItem[] = [];
   const { ghost, marquee, preview, hot, handles, autoLinks, pixel } = options;
+  const { maskPreview, alignPreview } = options;
+  if (maskPreview && maskPreview.length > 1) {
+    items.push({
+      key: 'mask-preview',
+      layer: 'overlay',
+      node: { kind: 'path', d: polyline(maskPreview, true), classes: ['marquee'] },
+    });
+  }
+  if (alignPreview?.length) {
+    const r = 3 * pixel;
+    const marks = alignPreview
+      .slice(0, -1)
+      .map((p) => `M${p.x - r} ${p.y}h${2 * r}M${p.x} ${p.y - r}v${2 * r}`)
+      .join('');
+    items.push({
+      key: 'align-preview',
+      layer: 'overlay',
+      node: { kind: 'path', d: polyline(alignPreview, false) + marks, classes: ['preview'] },
+    });
+  }
   if (ghost) {
     items.push({
       key: 'ghost',

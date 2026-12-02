@@ -1,5 +1,5 @@
 import { defineCommand, fail, ok } from '../command.ts';
-import type { ElementId, JunctionId, SheetId, TextId, WireId } from '../ids.ts';
+import type { ElementId, JunctionId, MaskId, SheetId, TextId, WireId } from '../ids.ts';
 import { newId } from '../ids.ts';
 import type { Sheet, SheetFormat, TerminalStrip } from '../model.ts';
 import { createSheet } from '../model.ts';
@@ -7,6 +7,7 @@ import type { Patch } from '../ops.ts';
 import { del, meta, patch, put } from '../ops.ts';
 import { getStrips, stripName, terminalsOf } from '../strips.ts';
 import { removeOps } from './remove.ts';
+import { unusedImage } from './backgrounds.ts';
 
 export const addSheet = defineCommand<{
   id?: SheetId;
@@ -33,7 +34,9 @@ export const removeSheet = defineCommand<{ id: SheetId }>('Elimina foglio', (doc
     wires: on(doc.wires) as WireId[],
     junctions: on(doc.junctions) as JunctionId[],
     texts: on(doc.texts) as TextId[],
+    masks: on(doc.masks) as MaskId[],
   });
+  const image = unusedImage(doc, id);
   // Strips named after this sheet: kept with their name if used elsewhere, else removed.
   const strips = getStrips(doc).flatMap((strip): TerminalStrip[] => {
     if (strip.mode !== 'sheet' || strip.sheetId !== id) return [strip];
@@ -54,6 +57,7 @@ export const removeSheet = defineCommand<{ id: SheetId }>('Elimina foglio', (doc
     ...contents,
     ...marks,
     del('sheets', id),
+    ...(image ? [del('images', image)] : []),
     meta({ sheetOrder: doc.sheetOrder.filter((s) => s !== id) }),
     ...(changedStrips ? [meta({ settings: { ...doc.settings, terminalStrips: strips } })] : []),
   ]);

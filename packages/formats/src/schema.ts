@@ -3,7 +3,9 @@ import type {
   CableId,
   CableMark,
   ElementId,
+  ImageId,
   JunctionId,
+  MaskId,
   ProjectDoc,
   SheetId,
   SymbolDef,
@@ -131,6 +133,33 @@ const sheet = v.object({
   orientation: v.picklist(['landscape', 'portrait']),
   rows: v.pipe(v.number(), v.integer(), v.minValue(1)),
   cols: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  background: v.exactOptional(
+    v.object({
+      image: id<ImageId>(),
+      x: num,
+      y: num,
+      width: v.pipe(num, v.gtValue(0)),
+      height: v.pipe(num, v.gtValue(0)),
+      rotation: v.exactOptional(num),
+      transparency: v.exactOptional(v.pipe(num, v.minValue(0), v.maxValue(0.9))),
+      hidden: v.exactOptional(v.boolean()),
+    }),
+  ),
+  hideFrame: v.exactOptional(v.boolean()),
+});
+
+const image = v.object({
+  id: id<ImageId>(),
+  mime: v.picklist(['image/jpeg', 'image/png']),
+  width: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  height: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  data: v.string(),
+});
+
+const mask = v.object({
+  id: id<MaskId>(),
+  sheetId: id<SheetId>(),
+  points: v.pipe(v.array(point), v.minLength(3)),
 });
 
 const element = v.object({
@@ -259,6 +288,9 @@ export const projectSchema = v.object({
   texts: v.optional(table<TextId, typeof sheetText>(sheetText), {}),
   // Missing in files written before cables existed.
   cables: v.optional(table<CableId, typeof cable>(cable), {}),
+  // Missing in files written before backgrounds existed.
+  images: v.optional(table<ImageId, typeof image>(image), {}),
+  masks: v.optional(table<MaskId, typeof mask>(mask), {}),
 });
 
 // Compile-time guarantee that the schemas produce exactly core's types.

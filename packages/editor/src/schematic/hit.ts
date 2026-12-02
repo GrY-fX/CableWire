@@ -8,7 +8,7 @@ import {
   textLayout,
   xrefLayout,
 } from '@cablewire/core';
-import type { Bounds, ElementId, Point, ProjectDoc, SheetId, Wire } from '@cablewire/core';
+import type { Bounds, ElementId, Mask, Point, ProjectDoc, SheetId, Wire } from '@cablewire/core';
 
 // Kept here too for existing users; it lives in core (the PDF and the scene need it).
 export { elementBounds } from '@cablewire/core';
@@ -19,8 +19,12 @@ export const wireKey = (id: string) => `wire:${id}`;
 export const junctionKey = (id: string) => `junction:${id}`;
 export const textKey = (id: string) => `text:${id}`;
 export const cableKey = (id: string) => `cable:${id}`;
+export const maskKey = (id: string) => `mask:${id}`;
 
-export type ParsedKey = { kind: 'element' | 'wire' | 'junction' | 'text' | 'cable'; id: string };
+export type ParsedKey = {
+  kind: 'element' | 'wire' | 'junction' | 'text' | 'cable' | 'mask';
+  id: string;
+};
 
 export function parseItemKey(key: string): ParsedKey | undefined {
   const i = key.indexOf(':');
@@ -30,7 +34,8 @@ export function parseItemKey(key: string): ParsedKey | undefined {
     kind === 'wire' ||
     kind === 'junction' ||
     kind === 'text' ||
-    kind === 'cable'
+    kind === 'cable' ||
+    kind === 'mask'
   )
     return { kind, id: key.slice(i + 1) };
   return undefined;
@@ -88,7 +93,18 @@ export function hitSheet(
     const symbol = doc.symbols[e.symbolId];
     if (symbol && inside(p, elementBounds(e, symbol), tolerance)) return elementKey(e.id);
   }
+  // Masks by their outline only: clicks inside them stay free for drawing and selecting.
+  for (const m of Object.values(doc.masks)) {
+    if (m.sheetId === sheetId && distanceToPath(p, maskOutline(m)) <= tolerance) {
+      return maskKey(m.id);
+    }
+  }
   return undefined;
+}
+
+/** A mask's outline as a closed path. */
+export function maskOutline(mask: Mask): Point[] {
+  return [...mask.points, mask.points[0]!];
 }
 
 /** The cable whose mark (line or label) is under `p`; on a wire, the wire wins. */
@@ -151,6 +167,10 @@ export function itemsInside(doc: ProjectDoc, sheetId: SheetId, rect: Bounds): st
     if (j.sheetId === sheetId && contained({ minX: j.x, maxX: j.x, minY: j.y, maxY: j.y })) {
       keys.push(junctionKey(j.id));
     }
+  }
+  for (const m of Object.values(doc.masks)) {
+    const b = m.sheetId === sheetId ? boundsOfPoints(m.points) : undefined;
+    if (b && contained(b)) keys.push(maskKey(m.id));
   }
   for (const w of Object.values(doc.wires)) {
     const path = w.sheetId === sheetId ? wirePath(doc, w) : undefined;

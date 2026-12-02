@@ -38,9 +38,11 @@
       "y": 40
     }
   },
+  "images": {},
   "junctions": {
     "j1": { "id": "j1", "sheetId": "sheet-1", "x": 20, "y": 28 }
   },
+  "masks": {},
   "sheets": {
     "sheet-1": {
       "cols": 10,

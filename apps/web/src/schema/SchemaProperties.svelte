@@ -82,9 +82,15 @@
     updateProjectMeta,
     updateSettings,
     updateSheet,
+    DEFAULT_BACKGROUND_TRANSPARENCY,
+    MAX_BACKGROUND_TRANSPARENCY,
+    removeBackground,
+    resetBackground,
+    setBackground,
   } from '@cablewire/core';
   import type {
     CableId,
+    MaskId,
     DeviceField,
     BindingMargin,
     Patch,
@@ -128,12 +134,14 @@
     const wire = single?.kind === 'wire' ? doc.wires[single.id as WireId] : undefined;
     const freeText = single?.kind === 'text' ? doc.texts[single.id as TextId] : undefined;
     const cable = single?.kind === 'cable' ? doc.cables[single.id as CableId] : undefined;
+    const mask = single?.kind === 'mask' ? doc.masks[single.id as MaskId] : undefined;
     const selectedWires = keys.flatMap((k) => {
       const p = parseItemKey(k);
       return p?.kind === 'wire' ? [p.id as WireId] : [];
     });
     return {
       cable,
+      mask,
       wireCable: wire ? cableOfWire(doc, wire.id) : undefined,
       selectedWires,
       freeText,
@@ -1093,6 +1101,12 @@
           Colore, spessore e posizione del numero valgono per tutto il potenziale, come il numero.
         </p>
       </div>
+    {:else if view.mask}
+      <h3>Copertura</h3>
+      <p class="hint">
+        Nasconde lo sfondo in stampa e nel PDF; i disegni di CableWire restano sopra. Trascina il
+        bordo per spostarla, gli angoli per cambiarne la forma. Canc la elimina.
+      </p>
     {:else if view.count > 1}
       <h3>{view.count} oggetti selezionati</h3>
       <p class="hint">R ruota, M specchia, Canc elimina, Ctrl+C copia.</p>
@@ -1171,6 +1185,80 @@
         /></label
       >
     </div>
+    {@const bg = view.sheet.background}
+    <h3>Sfondo</h3>
+    {#if bg}
+      <div class="grid">
+        <label class="wide"
+          >Trasparenza a schermo: {Math.round(
+            (bg.transparency ?? DEFAULT_BACKGROUND_TRANSPARENCY) * 100,
+          )} %
+          <input
+            type="range"
+            min="0"
+            max={MAX_BACKGROUND_TRANSPARENCY * 100}
+            step="5"
+            value={(bg.transparency ?? DEFAULT_BACKGROUND_TRANSPARENCY) * 100}
+            onchange={(e) =>
+              editor.store.run(setBackground, {
+                sheetId: view.sheet.id,
+                set: { transparency: num(e) / 100 },
+              })}
+          /></label
+        >
+        <label class="check wide"
+          ><input
+            type="checkbox"
+            checked={!bg.hidden}
+            onchange={(e) =>
+              editor.store.run(setBackground, {
+                sheetId: view.sheet.id,
+                set: { hidden: e.currentTarget.checked ? undefined : true },
+              })}
+          /> Mostra lo sfondo (in stampa c'è sempre)</label
+        >
+        <label class="check wide"
+          ><input
+            type="checkbox"
+            checked={!view.sheet.hideFrame}
+            onchange={(e) =>
+              editor.store.run(updateSheet, {
+                id: view.sheet.id,
+                set: { hideFrame: e.currentTarget.checked ? undefined : true },
+              })}
+          /> Cornice e cartiglio di CableWire</label
+        >
+      </div>
+      <div class="actions wrap">
+        <button
+          title="Clic su due punti di una linea che deve essere orizzontale o verticale"
+          onclick={() => editor.setTool('straighten')}>Raddrizza</button
+        >
+        <button
+          title="Clic su due angoli opposti della cornice originale: coincideranno con quella di CableWire"
+          onclick={() => editor.setTool('fit')}>Adatta alla cornice</button
+        >
+        <button
+          title="Lo sfondo torna sulla pagina intera, non ruotato"
+          onclick={() => editor.store.run(resetBackground, { sheetId: view.sheet.id })}
+          >Ripristina</button
+        >
+        <button
+          onclick={() =>
+            confirm('Rimuovere lo sfondo da questo foglio?') &&
+            editor.store.run(removeBackground, { sheetId: view.sheet.id })}>Rimuovi sfondo</button
+        >
+      </div>
+      <p class="hint">
+        Righe e colonne come nell'originale: la griglia dà la posizione ai riferimenti anche con la
+        cornice nascosta.
+      </p>
+    {:else}
+      <p class="hint">
+        Nessuno sfondo. Progetto → Importa PDF come fogli… trasforma le pagine di un PDF (anche
+        scansioni) in fogli da coprire e ridisegnare.
+      </p>
+    {/if}
   {:else}
     <details
       open={openSections.has('Dati del progetto')}
@@ -1925,6 +2013,9 @@
   .actions {
     display: flex;
     gap: 0.4rem;
+  }
+  .wrap {
+    flex-wrap: wrap;
   }
   .partners {
     list-style: none;

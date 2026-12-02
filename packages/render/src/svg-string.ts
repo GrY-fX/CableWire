@@ -20,6 +20,7 @@ function classAttr(classes: string[] | undefined, extra?: string): string {
 export function nodeToSvg(node: SceneNode, options: SvgOptions = {}): string {
   switch (node.kind) {
     case 'group': {
+      if (node.screenOnly && !options.screen) return '';
       const transform = node.transform ? ` transform="${node.transform}"` : '';
       const children = node.children.map((c) => nodeToSvg(c, options)).join('');
       return `<g${transform}${classAttr(node.classes)}>${children}</g>`;
@@ -29,6 +30,19 @@ export function nodeToSvg(node: SceneNode, options: SvgOptions = {}): string {
       return `<path d="${node.d}"${classAttr(node.classes, node.filled ? `${CLASS_PREFIX}filled` : undefined)}/>`;
     case 'circle':
       return `<circle cx="${node.cx}" cy="${node.cy}" r="${node.r}"${classAttr(node.classes, node.filled ? `${CLASS_PREFIX}filled` : undefined)}/>`;
+    case 'image': {
+      if (options.screen && node.screenHidden) return '';
+      const transform = node.transform ? ` transform="${node.transform}"` : '';
+      const opacity =
+        options.screen && node.screenOpacity !== undefined
+          ? ` opacity="${node.screenOpacity}"`
+          : '';
+      return (
+        `<image x="${node.x}" y="${node.y}" width="${node.width}" height="${node.height}"` +
+        ` preserveAspectRatio="none"${transform}${opacity}${classAttr(node.classes)}` +
+        ` href="${node.href}"/>`
+      );
+    }
     case 'text': {
       const rotate = node.angle ? ` transform="rotate(${node.angle} ${node.x} ${node.y})"` : '';
       // Baseline below the middle, inside the rotation: same place on screen and in PDF.

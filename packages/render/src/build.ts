@@ -1,4 +1,5 @@
 import {
+  DEFAULT_BACKGROUND_TRANSPARENCY,
   cableMarkLayout,
   cableOfWire,
   cableSheets,
@@ -20,10 +21,13 @@ import {
 import type {
   CableMarkLayout,
   Element,
+  ImageAsset,
   Junction,
+  Mask,
   Point,
   Primitive,
   ProjectDoc,
+  SheetBackground,
   SheetId,
   SheetText,
   SymbolDef,
@@ -63,7 +67,22 @@ function computeScene(doc: ProjectDoc, sheetId: SheetId, pages?: number): Scene 
   const { width, height } = sheetLayout(sheet);
   const page =
     pages === undefined ? undefined : { number: doc.sheetOrder.indexOf(sheetId) + 1, total: pages };
-  const items: SceneItem[] = [{ key: 'frame', layer: 'frame', node: buildFrame(doc, sheet, page) }];
+  const items: SceneItem[] = [];
+  const background = sheet.background && buildBackground(doc, sheet.background);
+  if (background) items.push({ key: 'background', layer: 'background', node: background });
+  for (const mask of Object.values(doc.masks)) {
+    if (mask.sheetId === sheetId)
+      items.push({ key: `mask:${mask.id}`, layer: 'masks', node: buildMask(mask) });
+  }
+  const frame = buildFrame(doc, sheet, page);
+  items.push({
+    key: 'frame',
+    layer: 'frame',
+    // A hidden frame still gives the grid: shown faintly on screen, never printed.
+    node: sheet.hideFrame
+      ? { kind: 'group', screenOnly: true, classes: ['frame-hidden'], children: [frame] }
+      : frame,
+  });
 
   const numbered = wiresShowingNumber(doc, sheetId);
   for (const wire of Object.values(doc.wires)) {
@@ -116,6 +135,48 @@ function computeScene(doc: ProjectDoc, sheetId: SheetId, pages?: number): Scene 
     });
   }
   return { width, height, items };
+}
+
+const backgrounds = new WeakMap<SheetBackground, { image: ImageAsset; node: SceneNode }>();
+
+/**
+ * A sheet's background image, turned around its centre. The same node is returned
+ * while the background and its image do not change, so the screen keeps it as is.
+ */
+export function buildBackground(doc: ProjectDoc, bg: SheetBackground): SceneNode | undefined {
+  const image = doc.images[bg.image];
+  if (!image) return undefined;
+  const known = backgrounds.get(bg);
+  if (known?.image === image) return known.node;
+  const cx = bg.x + bg.width / 2;
+  const cy = bg.y + bg.height / 2;
+  const node: SceneNode = {
+    kind: 'image',
+    x: bg.x,
+    y: bg.y,
+    width: bg.width,
+    height: bg.height,
+    href: `data:${image.mime};base64,${image.data}`,
+    ...(bg.rotation ? { transform: `rotate(${bg.rotation} ${cx} ${cy})` } : {}),
+    classes: ['background'],
+    screenOpacity:
+      Math.round((1 - (bg.transparency ?? DEFAULT_BACKGROUND_TRANSPARENCY)) * 100) / 100,
+    ...(bg.hidden ? { screenHidden: true } : {}),
+  };
+  backgrounds.set(bg, { image, node });
+  return node;
+}
+
+/** A mask: white on paper, with a dashed outline on screen to find it. */
+export function buildMask(mask: Mask): SceneNode {
+  const d = `M${mask.points.map((p) => `${p.x} ${p.y}`).join('L')}Z`;
+  return {
+    kind: 'group',
+    children: [
+      { kind: 'path', d, classes: ['mask'] },
+      { kind: 'path', d, classes: ['mask-outline'], screenOnly: true },
+    ],
+  };
 }
 
 /**

@@ -86,6 +86,19 @@ export function validate(doc: ProjectDoc): Problem[] {
       report('missing-sheet', `text ${text.id} is on a missing sheet`, 'texts', text.id);
     }
   }
+  for (const mask of Object.values(doc.masks)) {
+    if (!doc.sheets[mask.sheetId]) {
+      report('missing-sheet', `mask ${mask.id} is on a missing sheet`, 'masks', mask.id);
+    }
+    if (mask.points.length < 3) {
+      report('mask-points', `mask ${mask.id} has fewer than 3 points`, 'masks', mask.id);
+    }
+  }
+  for (const sheet of Object.values(doc.sheets)) {
+    if (sheet.background && !doc.images[sheet.background.image]) {
+      report('missing-image', `sheet ${sheet.title} has a missing background`, 'sheets', sheet.id);
+    }
+  }
   for (const junction of Object.values(doc.junctions)) {
     if (!doc.sheets[junction.sheetId]) {
       report(

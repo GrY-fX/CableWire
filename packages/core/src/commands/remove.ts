@@ -1,5 +1,5 @@
 import { defineCommand, ok } from '../command.ts';
-import type { CableId, ElementId, JunctionId, TextId, WireId } from '../ids.ts';
+import type { CableId, ElementId, JunctionId, MaskId, TextId, WireId } from '../ids.ts';
 import type { ProjectDoc } from '../model.ts';
 import { isJunctionEnd } from '../model.ts';
 import { spareConductor } from '../cables.ts';
@@ -12,6 +12,7 @@ export interface RemoveArgs {
   junctions?: readonly JunctionId[];
   texts?: readonly TextId[];
   cables?: readonly CableId[];
+  masks?: readonly MaskId[];
 }
 
 /**
@@ -53,6 +54,7 @@ export function removeOps(doc: ProjectDoc, args: RemoveArgs): Op[] {
   for (const id of junctions) ops.push(del('junctions', id));
   for (const id of elements) ops.push(del('elements', id));
   for (const id of args.texts ?? []) if (doc.texts[id]) ops.push(del('texts', id));
+  for (const id of args.masks ?? []) if (doc.masks[id]) ops.push(del('masks', id));
   // Cables: removed when asked; otherwise the conductors of removed wires become spare.
   const cables = new Set(args.cables?.filter((id) => doc.cables[id]));
   for (const id of cables) ops.push(del('cables', id));

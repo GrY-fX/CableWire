@@ -86,8 +86,10 @@
       marquee: editor.marquee,
       preview: editor.preview,
       hot: editor.hot?.point,
-      handles: editor.wireHandles.map((h) => h.point),
+      handles: [...editor.wireHandles.map((h) => h.point), ...editor.maskHandles],
       autoLinks: editor.autoLinks,
+      maskPreview: editor.maskPreview,
+      alignPreview: editor.alignPreview,
     });
     renderer.render({ ...scene, items: [...scene.items, ...overlay] });
     renderer.setState({ selected: editor.selection, highlighted: editor.highlight?.keys ?? [] });

@@ -1,10 +1,11 @@
 import { defineCommand, fail, ok } from '../command.ts';
-import type { CableId, ElementId, JunctionId, SheetId, TextId, WireId } from '../ids.ts';
+import type { CableId, ElementId, JunctionId, MaskId, SheetId, TextId, WireId } from '../ids.ts';
 import { newId } from '../ids.ts';
 import type {
   Cable,
   Element,
   Junction,
+  Mask,
   ProjectDoc,
   SheetText,
   SymbolDef,
@@ -29,6 +30,7 @@ export interface Fragment {
   texts: SheetText[];
   /** Cables whose wires are all in the fragment. */
   cables?: Cable[];
+  masks?: Mask[];
 }
 
 /**
@@ -41,6 +43,7 @@ export function copyFragment(
     elements?: readonly ElementId[];
     junctions?: readonly JunctionId[];
     texts?: readonly TextId[];
+    masks?: readonly MaskId[];
   },
 ): Fragment {
   const elements = (selection.elements ?? []).flatMap((id) => doc.elements[id] ?? []);
@@ -58,11 +61,14 @@ export function copyFragment(
     const carried = c.conductors.flatMap((k) => k.wire ?? []);
     return carried.length > 0 && carried.every((w) => wireIds.has(w));
   });
-  return { symbols, elements, wires, junctions, texts, cables };
+  const masks = (selection.masks ?? []).flatMap((id) => doc.masks[id] ?? []);
+  return { symbols, elements, wires, junctions, texts, cables, masks };
 }
 
 export function isEmptyFragment(f: Fragment): boolean {
-  return f.elements.length === 0 && f.junctions.length === 0 && f.texts.length === 0;
+  return (
+    f.elements.length === 0 && f.junctions.length === 0 && f.texts.length === 0 && !f.masks?.length
+  );
 }
 
 /** New ids for everything in a fragment (old id → new id). */
@@ -74,6 +80,7 @@ export function freshIds(fragment: Fragment): Record<string, string> {
     ...fragment.junctions,
     ...fragment.texts,
     ...(fragment.cables ?? []),
+    ...(fragment.masks ?? []),
   ]) {
     ids[item.id] = newId();
   }
@@ -146,6 +153,10 @@ export const pasteFragment = defineCommand<{
   }
   for (const t of fragment.texts) {
     ops.push(put('texts', { ...t, id: map<TextId>(t.id), sheetId, x: t.x + dx, y: t.y + dy }));
+  }
+  for (const m of fragment.masks ?? []) {
+    const points = m.points.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+    ops.push(put('masks', { id: map<MaskId>(m.id), sheetId, points }));
   }
   for (const j of fragment.junctions) {
     ops.push(

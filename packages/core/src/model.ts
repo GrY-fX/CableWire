@@ -2,7 +2,9 @@ import { newId } from './ids.ts';
 import type {
   CableId,
   ElementId,
+  ImageId,
   JunctionId,
+  MaskId,
   SheetId,
   SymbolId,
   TerminalId,
@@ -29,6 +31,45 @@ export interface Sheet {
   /** Grid used for cross references (columns 1..n, rows A..). */
   rows: number;
   cols: number;
+  /** A scanned or imported page drawn under everything (see docs/scan-background-design.md). */
+  background?: SheetBackground;
+  /** Hides CableWire's frame and title block (the background has its own); the grid stays. */
+  hideFrame?: boolean;
+}
+
+/**
+ * Where a sheet's background image lies: its rectangle in mm before turning, and a
+ * turn in degrees (clockwise) around the rectangle's centre.
+ */
+export interface SheetBackground {
+  image: ImageId;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation?: number;
+  /** Transparency on screen only, 0..0.9; 0.5 when missing. Prints are always opaque. */
+  transparency?: number;
+  /** Not shown on screen (still printed). */
+  hidden?: boolean;
+}
+
+/** An image stored in the project, e.g. a page of an imported PDF. */
+export interface ImageAsset {
+  id: ImageId;
+  mime: 'image/jpeg' | 'image/png';
+  /** Size in pixels. */
+  width: number;
+  height: number;
+  /** Base64 data, without the `data:` prefix. */
+  data: string;
+}
+
+/** A white polygon hiding part of a sheet's background (a rectangle has 4 points). */
+export interface Mask {
+  id: MaskId;
+  sheetId: SheetId;
+  points: Point[];
 }
 
 /** How the outline of a shape is drawn; a solid 0.25 mm line when missing. */
@@ -351,6 +392,8 @@ export interface ProjectDoc {
   junctions: Record<JunctionId, Junction>;
   texts: Record<TextId, SheetText>;
   cables: Record<CableId, Cable>;
+  images: Record<ImageId, ImageAsset>;
+  masks: Record<MaskId, Mask>;
 }
 
 export const DEFAULT_GRID_STEP = 2.5;
@@ -393,6 +436,8 @@ export function createEmptyProject(
     junctions: {},
     texts: {},
     cables: {},
+    images: {},
+    masks: {},
   };
 }
 

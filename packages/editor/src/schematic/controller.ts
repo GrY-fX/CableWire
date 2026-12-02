@@ -1,4 +1,5 @@
 import {
+  addMask,
   addStrip,
   cableMarkLayout,
   cableSheets,
@@ -13,6 +14,7 @@ import {
   endDirection,
   endPosition,
   findStrip,
+  fitBackground,
   freshIds,
   getPotentials,
   getStrips,
@@ -34,7 +36,9 @@ import {
   setWireBends,
   setXrefOffset,
   simplifyPath,
+  straightenBackground,
   stripName,
+  updateMask,
   xrefLayout,
   xrefStyleOf,
 } from '@cablewire/core';
@@ -46,6 +50,7 @@ import type {
   ElementId,
   Fragment,
   JunctionId,
+  MaskId,
   Point,
   ProjectDoc,
   Rotation,
@@ -63,6 +68,7 @@ import {
   hitXref,
   itemsInside,
   junctionKey,
+  maskKey,
   parseItemKey,
   cableKey,
   textKey,
@@ -72,7 +78,12 @@ import {
 import { anchorAt, resolveAnchor, sameAnchor, wiresAt } from './wiring.ts';
 import type { Anchor } from './wiring.ts';
 
-export type SchematicTool = 'select' | 'place' | 'wire' | 'text';
+/**
+ * `mask` draws masks over the background; `straighten` and `fit` take two clicks on
+ * the background to turn it, or to fit its frame onto CableWire's.
+ */
+export type SchematicTool = 'select' | 'place' | 'wire' | 'text' | 'mask' | 'straighten' | 'fit';
+export type ChosenTool = Exclude<SchematicTool, 'place'>;
 
 /** Editable points of the selected wire: middle of inner segments, and the two ends. */
 export interface WireHandle {
@@ -112,7 +123,9 @@ type Drag =
   | { kind: 'segment'; wire: WireId; index: number; base: Point[] }
   | { kind: 'wire-end'; wire: WireId; end: 'from' | 'to' }
   | { kind: 'xref'; master: ElementId; origin: Point; base: { dx: number; dy: number } }
-  | { kind: 'cable'; cable: CableId; axis: 'x' | 'y'; origin: Point; base: number };
+  | { kind: 'cable'; cable: CableId; axis: 'x' | 'y'; origin: Point; base: number }
+  | { kind: 'mask-rect'; origin: Point }
+  | { kind: 'mask-vertex'; mask: MaskId; index: number };
 
 const same = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
 
@@ -120,6 +133,11 @@ const insideBounds = (p: Point, b: Bounds) =>
   p.x >= b.minX && p.x <= b.maxX && p.y >= b.minY && p.y <= b.maxY;
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Masks follow the cursor to half a millimetre, finer than the grid: scans are not on it. */
+const maskPoint = (p: Point): Point => ({ x: Math.round(p.x * 2) / 2, y: Math.round(p.y * 2) / 2 });
+
+const rectPoints = (a: Point, b: Point): Point[] => [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
 
 function startDir(anchor: Anchor): Direction | undefined {
   return anchor.kind === 'end' ? anchor.dir : undefined;
@@ -154,6 +172,10 @@ export class SchematicEditor {
   private drag: Drag | undefined;
   private marqueeRect: Bounds | undefined;
   private clipboard: { fragment: Fragment; sheet: SheetId; pasted: number } | undefined;
+  /** Polygon mask being clicked, point by point. */
+  private maskDraft: Point[] | undefined;
+  /** Points clicked so far with the straighten or fit tool. */
+  private alignClicks: Point[] = [];
   private readonly listeners = new Set<() => void>();
 
   constructor(readonly store: Store) {
@@ -258,6 +280,27 @@ export class SchematicEditor {
     return handles;
   }
 
+  /** Mask being drawn (rectangle dragged, or polygon up to the cursor), for the overlay. */
+  get maskPreview(): Point[] | undefined {
+    if (!this.rawCursor) return undefined;
+    if (this.drag?.kind === 'mask-rect')
+      return rectPoints(this.drag.origin, maskPoint(this.rawCursor));
+    return this.maskDraft && [...this.maskDraft, maskPoint(this.rawCursor)];
+  }
+
+  /** Points clicked to straighten or fit the background, then the cursor. */
+  get alignPreview(): Point[] | undefined {
+    const aligning = this.currentTool === 'straighten' || this.currentTool === 'fit';
+    return aligning && this.rawCursor ? [...this.alignClicks, this.rawCursor] : undefined;
+  }
+
+  /** Corners of the single selected mask, to drag. */
+  get maskHandles(): Point[] {
+    if (this.currentTool !== 'select' || this.selected.size !== 1) return [];
+    const k = parseItemKey([...this.selected][0]!);
+    return k?.kind === 'mask' ? (this.doc.masks[k.id as MaskId]?.points ?? []) : [];
+  }
+
   /** Potential of the single selected wire. */
   get highlight(): Highlight | undefined {
     const wire = this.selectedWire();
@@ -276,10 +319,13 @@ export class SchematicEditor {
     return { keys, wires: wires.length, sheets: new Set(wires.map((w) => w.sheetId)).size };
   }
 
-  setTool(tool: 'select' | 'wire' | 'text'): void {
+  setTool(tool: ChosenTool): void {
     this.cancelDrag();
     this.wiring = undefined;
     this.placing = undefined;
+    this.maskDraft = undefined;
+    this.alignClicks = [];
+    this.lastError = undefined;
     this.currentTool = tool;
     this.emit();
   }
@@ -353,6 +399,27 @@ export class SchematicEditor {
         this.selected = new Set([textKey(id)]);
       }
       this.currentTool = 'select';
+      this.emit();
+      return;
+    }
+    if (this.currentTool === 'mask') {
+      this.maskDown(raw);
+      this.emit();
+      return;
+    }
+    if (this.currentTool === 'straighten' || this.currentTool === 'fit') {
+      this.alignDown(raw);
+      this.emit();
+      return;
+    }
+    // Corners of the selected mask.
+    const corner = this.maskHandles.findIndex(
+      (h) => Math.hypot(raw.x - h.x, raw.y - h.y) <= this.tolerance,
+    );
+    if (corner >= 0) {
+      const mask = parseItemKey([...this.selected][0]!)!.id as MaskId;
+      this.store.begin('Modifica copertura');
+      this.drag = { kind: 'mask-vertex', mask, index: corner };
       this.emit();
       return;
     }
@@ -450,6 +517,13 @@ export class SchematicEditor {
       if (row && row.marks[this.sheet]?.at !== at) {
         this.run(moveCableMark, { id: drag.cable, sheetId: this.sheet, at });
       }
+    } else if (drag?.kind === 'mask-vertex') {
+      const mask = this.doc.masks[drag.mask];
+      const p = maskPoint(raw);
+      if (mask && !same(mask.points[drag.index]!, p)) {
+        const points = mask.points.map((q, i) => (i === drag.index ? p : q));
+        this.run(updateMask, { id: drag.mask, points });
+      }
     } else if (drag?.kind === 'xref') {
       const delta = snapPoint({ x: raw.x - drag.origin.x, y: raw.y - drag.origin.y }, this.grid);
       const master = this.doc.elements[drag.master];
@@ -469,8 +543,15 @@ export class SchematicEditor {
       this.store.commit();
     } else if (drag?.kind === 'segment') {
       this.store.commit();
-    } else if (drag?.kind === 'xref' || drag?.kind === 'cable') {
+    } else if (drag?.kind === 'xref' || drag?.kind === 'cable' || drag?.kind === 'mask-vertex') {
       this.store.commit();
+    } else if (drag?.kind === 'mask-rect') {
+      const end = maskPoint(raw);
+      const o = drag.origin;
+      // A drag draws a rectangle; a click starts a polygon there.
+      if (Math.abs(end.x - o.x) >= 1 && Math.abs(end.y - o.y) >= 1)
+        this.createMask(rectPoints(o, end));
+      else this.maskDraft = [o];
     } else if (drag?.kind === 'wire-end') {
       this.reconnect(drag, anchorAt(this.doc, this.sheet, raw, this.tolerance));
     } else if (drag?.kind === 'marquee') {
@@ -499,6 +580,11 @@ export class SchematicEditor {
    * click on a row of a coil's contact table goes to that contact instead.
    */
   doubleClick(raw: Point): string | undefined {
+    if (this.maskDraft) {
+      this.finishMask();
+      this.emit();
+      return undefined;
+    }
     const xref = hitXref(this.doc, this.sheet, raw, this.tolerance);
     if (xref) {
       this.goToXrefRow(xref, raw);
@@ -525,9 +611,15 @@ export class SchematicEditor {
       return true;
     }
     switch (key) {
+      case 'Enter':
+        if (!this.maskDraft) return false;
+        this.finishMask();
+        this.emit();
+        return true;
       case 'Escape':
         if (this.drag) this.cancelDrag();
         else if (this.wiring) this.endWiring();
+        else if (this.maskDraft) this.maskDraft = undefined;
         else if (this.currentTool !== 'select') this.setTool('select');
         else this.select([]);
         this.emit();
@@ -537,6 +629,12 @@ export class SchematicEditor {
         if (this.wiring) {
           // Undo the last click of the wire being drawn.
           this.wiring.clicks.pop();
+          this.emit();
+          return true;
+        }
+        if (this.maskDraft) {
+          this.maskDraft.pop();
+          if (!this.maskDraft.length) this.maskDraft = undefined;
           this.emit();
           return true;
         }
@@ -569,7 +667,54 @@ export class SchematicEditor {
       this.setTool('text');
       return true;
     }
+    if (k === 'c') {
+      this.setTool('mask');
+      return true;
+    }
     return false;
+  }
+
+  private maskDown(raw: Point): void {
+    const p = maskPoint(raw);
+    const draft = this.maskDraft;
+    if (!draft) {
+      this.drag = { kind: 'mask-rect', origin: p };
+      return;
+    }
+    // A click back on the first point closes the polygon.
+    const first = draft[0]!;
+    if (draft.length >= 3 && Math.hypot(p.x - first.x, p.y - first.y) <= this.tolerance) {
+      this.finishMask();
+    } else if (!same(p, draft.at(-1)!)) {
+      draft.push(p);
+    }
+  }
+
+  private finishMask(): void {
+    const draft = this.maskDraft;
+    this.maskDraft = undefined;
+    if (draft && draft.length >= 3) this.createMask(draft);
+  }
+
+  private createMask(points: Point[]): void {
+    const id = newId<'mask'>() as MaskId;
+    if (this.run(addMask, { id, sheetId: this.sheet, points }))
+      this.selected = new Set([maskKey(id)]);
+  }
+
+  /** Second click of straighten or fit: applies it and goes back to selecting. */
+  private alignDown(raw: Point): void {
+    // A second click next to the first is a double click, not the other point.
+    const first = this.alignClicks[0];
+    if (first && Math.hypot(raw.x - first.x, raw.y - first.y) < 5) return;
+    this.alignClicks.push(raw);
+    if (this.alignClicks.length < 2) return;
+    const [a, b] = this.alignClicks as [Point, Point];
+    if (this.currentTool === 'straighten')
+      this.run(straightenBackground, { sheetId: this.sheet, from: a, to: b });
+    else this.run(fitBackground, { sheetId: this.sheet, points: [a, b] });
+    this.alignClicks = [];
+    this.currentTool = 'select';
   }
 
   private wireDown(raw: Point): void {
@@ -714,8 +859,8 @@ export class SchematicEditor {
   }
 
   copy(): void {
-    const { elements, junctions, texts } = this.split(this.selected);
-    const fragment = copyFragment(this.doc, { elements, junctions, texts });
+    const { elements, junctions, texts, masks } = this.split(this.selected);
+    const fragment = copyFragment(this.doc, { elements, junctions, texts, masks });
     if (!isEmptyFragment(fragment)) this.clipboard = { fragment, sheet: this.sheet, pasted: 0 };
     this.emit();
   }
@@ -749,6 +894,8 @@ export class SchematicEditor {
         ...clip.fragment.elements.map((e) => elementKey(ids[e.id]!)),
         ...clip.fragment.junctions.map((j) => junctionKey(ids[j.id]!)),
         ...clip.fragment.wires.map((w) => wireKey(ids[w.id]!)),
+        ...clip.fragment.texts.map((t) => textKey(ids[t.id]!)),
+        ...(clip.fragment.masks ?? []).map((m) => maskKey(ids[m.id]!)),
       ]);
       this.emit();
     }
@@ -780,6 +927,7 @@ export class SchematicEditor {
       ...onSheet(this.doc.wires).map((w) => wireKey(w.id)),
       ...onSheet(this.doc.junctions).map((j) => junctionKey(j.id)),
       ...onSheet(this.doc.texts).map((t) => textKey(t.id)),
+      ...onSheet(this.doc.masks).map((m) => maskKey(m.id)),
     ]);
   }
 
@@ -879,6 +1027,7 @@ export class SchematicEditor {
     const junctions: JunctionId[] = [];
     const texts: TextId[] = [];
     const cables: CableId[] = [];
+    const masks: MaskId[] = [];
     for (const key of keys) {
       const k = parseItemKey(key);
       if (k?.kind === 'element') elements.push(k.id as ElementId);
@@ -886,13 +1035,17 @@ export class SchematicEditor {
       else if (k?.kind === 'junction') junctions.push(k.id as JunctionId);
       else if (k?.kind === 'text') texts.push(k.id as TextId);
       else if (k?.kind === 'cable') cables.push(k.id as CableId);
+      else if (k?.kind === 'mask') masks.push(k.id as MaskId);
     }
-    return { elements, wires, junctions, texts, cables };
+    return { elements, wires, junctions, texts, cables, masks };
   }
 
   private cancelDrag(): void {
     const moving =
-      this.drag?.kind === 'move' || this.drag?.kind === 'xref' || this.drag?.kind === 'cable';
+      this.drag?.kind === 'move' ||
+      this.drag?.kind === 'xref' ||
+      this.drag?.kind === 'cable' ||
+      this.drag?.kind === 'mask-vertex';
     if (moving && this.store.inTransaction) this.store.rollback();
     this.drag = undefined;
     this.marqueeRect = undefined;
@@ -914,9 +1067,11 @@ export class SchematicEditor {
             ? doc.wires[k.id as WireId]
             : k?.kind === 'text'
               ? doc.texts[k.id as TextId]
-              : k
-                ? doc.junctions[k.id as JunctionId]
-                : undefined;
+              : k?.kind === 'mask'
+                ? doc.masks[k.id as MaskId]
+                : k
+                  ? doc.junctions[k.id as JunctionId]
+                  : undefined;
       return row?.sheetId === this.sheet;
     });
     if (keep.length !== this.selected.size) this.selected = new Set(keep);

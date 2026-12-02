@@ -1,4 +1,4 @@
-import type { Layer, Scene } from './scene.ts';
+import type { Layer, Scene, SceneNode } from './scene.ts';
 import { LAYERS } from './scene.ts';
 import { CLASS_PREFIX, PAPER_CSS, SCREEN_CSS } from './style.ts';
 import { nodeToSvg } from './svg-string.ts';
@@ -8,6 +8,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 interface Mounted {
   group: SVGGElement;
   markup: string;
+  node?: SceneNode;
 }
 
 export interface ViewBox {
@@ -85,8 +86,10 @@ export class DomRenderer {
     const seen = new Set<string>();
     for (const item of scene.items) {
       seen.add(item.key);
-      const markup = nodeToSvg(item.node, { screen: true });
       let mounted = this.items.get(item.key);
+      // Same node as last time (e.g. a background image, kept between versions): no work.
+      if (mounted?.node === item.node) continue;
+      const markup = nodeToSvg(item.node, { screen: true });
       if (!mounted) {
         const group = this.svg.ownerDocument.createElementNS(SVG_NS, 'g') as SVGGElement;
         group.dataset.key = item.key;
@@ -99,6 +102,7 @@ export class DomRenderer {
         mounted.group.innerHTML = markup;
         mounted.markup = markup;
       }
+      mounted.node = item.node;
     }
     for (const [key, mounted] of this.items) {
       if (!seen.has(key)) {

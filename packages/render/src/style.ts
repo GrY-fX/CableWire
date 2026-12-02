@@ -35,6 +35,7 @@ export const PAPER_CSS = `
 .cw-credit { fill: #6b6b6b; }
 .cw-cable-line { stroke-width: 0.18; }
 .cw-table-shade { fill: #ececec; }
+.cw-mask { fill: #fff; stroke: none; }
 .cw-dash-dashed { stroke-dasharray: 1.5 1; stroke-linecap: butt; }
 .cw-dash-dashdot { stroke-dasharray: 3 0.8 0.1 0.8; }
 ${WIRE_CSS}
@@ -43,6 +44,11 @@ ${WIRE_CSS}
 /** On-screen only: editing aids and interaction states. */
 export const SCREEN_CSS = `
 .cw-hit { fill: none; stroke: transparent; stroke-width: 2; }
+.cw-background { pointer-events: none; }
+.cw-frame-hidden { opacity: 0.3; pointer-events: none; }
+.cw-mask-outline { fill: none; stroke: #8c96a3; stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.cw-item.cw-selected .cw-mask-outline { stroke: #1d6fe0; }
+.cw-item.cw-highlighted .cw-mask-outline { stroke: #e07b00; }
 .cw-terminal-mark { fill: none; stroke: #d33; stroke-width: 0.15; }
 .cw-item.cw-highlighted .cw-stroke { stroke: #e07b00; stroke-width: 0.5; }
 .cw-item.cw-highlighted .cw-filled { fill: #e07b00; }

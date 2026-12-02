@@ -33,6 +33,7 @@ export * from './commands/masters.ts';
 export * from './commands/strips.ts';
 export * from './commands/texts.ts';
 export * from './commands/cables.ts';
+export * from './commands/backgrounds.ts';
 export * from './autonumber/rule.ts';
 export * from './autonumber/allocate.ts';
 export * from './autonumber/sources.ts';

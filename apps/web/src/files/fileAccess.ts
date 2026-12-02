@@ -69,6 +69,41 @@ export async function pickFile(
   });
 }
 
+export const PDF_TYPES: PickerType[] = [
+  { description: 'Documento PDF', accept: { 'application/pdf': ['.pdf'] } },
+];
+
+/** Lets the user choose a file read as bytes (e.g. a PDF); undefined if cancelled. */
+export async function pickBinary(
+  types: PickerType[],
+): Promise<{ name: string; data: ArrayBuffer } | undefined> {
+  const open = picker().showOpenFilePicker;
+  if (open) {
+    try {
+      const [handle] = await open.call(window, { types });
+      if (!handle) return undefined;
+      const file = await handle.getFile();
+      return { name: file.name, data: await file.arrayBuffer() };
+    } catch (e) {
+      if (isAbort(e)) return undefined;
+      throw e;
+    }
+  }
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = Object.values(types[0]?.accept ?? {})
+      .flat()
+      .join(',');
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      resolve(file ? { name: file.name, data: await file.arrayBuffer() } : undefined);
+    };
+    input.oncancel = () => resolve(undefined);
+    input.click();
+  });
+}
+
 /** Reads a remembered file, asking the browser for permission again if needed. */
 export async function readHandle(handle: FileHandle): Promise<OpenedFile | undefined> {
   if (!(await ensurePermission(handle))) return undefined;

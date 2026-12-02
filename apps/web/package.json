@@ -16,6 +16,7 @@
     "@cablewire/formats": "*",
     "@cablewire/render": "*",
     "jspdf": "4.2.1",
+    "pdfjs-dist": "6.4.299",
     "svg2pdf.js": "2.8.1",
     "workbox-window": "^7.4.1"
   },
