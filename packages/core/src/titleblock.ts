@@ -3,6 +3,7 @@ import type { SymbolId } from './ids.ts';
 import type { ProjectDoc, Sheet, SymbolDef, TitleBlockLayout } from './model.ts';
 import { meta, put } from './ops.ts';
 import { sheetLayout } from './sheet.ts';
+import { sheetValues } from './sheetfields.ts';
 
 // Title blocks: drawings with placeholders ({titolo}, {cliente}, {foglio}…), kept as
 // symbols of kind `titleblock`. The project picks one (a copy in its symbols, like any
@@ -91,6 +92,7 @@ export function titleBlockValues(
 ): Record<string, string> {
   return {
     ...doc.meta.fields,
+    ...sheetValues(doc, sheet),
     titolo: doc.meta.title,
     autore: doc.meta.author,
     data: doc.meta.updatedAt.slice(0, 10),

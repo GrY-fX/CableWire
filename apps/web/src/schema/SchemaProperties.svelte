@@ -6,6 +6,12 @@
     DEVICE_INFO_FIELDS,
     deviceFieldKey,
     getDeviceFields,
+    getSheetFields,
+    setSheetFields,
+    setSheetValue,
+    sheetFieldKey,
+    DEFAULT_CONTACT_REF_PATTERN,
+    getContactRefPattern,
     cableFormation,
     cableOfWire,
     cableSheets,
@@ -92,6 +98,7 @@
     CableId,
     MaskId,
     DeviceField,
+    SheetField,
     BindingMargin,
     Patch,
     Rotation,
@@ -211,6 +218,29 @@
       { key: deviceFieldKey(view.doc, label), label, inTables: true },
     ]);
   }
+
+  // Project properties of the sheets (e.g. Zona), with the value of sheets that give none.
+  const sheetFields = $derived(getSheetFields(view.doc));
+  function setFields(next: SheetField[]) {
+    const result = editor.store.run(setSheetFields, { fields: next });
+    if (!result.ok) alert(result.error.message);
+  }
+  function addSheetField() {
+    const label = prompt('Nome della proprietà dei fogli (es. Zona, Impianto, Quadro):')?.trim();
+    if (!label) return;
+    setFields([...sheetFields, { key: sheetFieldKey(view.doc, label), label }]);
+  }
+  function removeSheetField(i: number) {
+    const f = sheetFields[i]!;
+    const used = Object.values(view.doc.sheets).some((s) => s.fields?.[f.key]);
+    if (used && !confirm(`Eliminare «${f.label}»? I valori scritti nei fogli si perdono.`)) return;
+    setFields(sheetFields.filter((_, j) => j !== i));
+  }
+  /** Example values for the previews: the sheet properties get their value, else D2. */
+  const sampleFields = $derived(
+    Object.fromEntries(sheetFields.map((f) => [f.key, f.value || 'D2'])),
+  );
+  const sampleContext = $derived({ fields: sheetFields.map((f) => f.key) });
 
   function addField() {
     const name = prompt('Nome del nuovo campo (es. costruttore, codice):')?.trim();
@@ -484,7 +514,11 @@
   // Reference pattern, with a preview.
   const referencePattern = $derived(getReferencePattern(view.doc));
   const referencePreview = $derived(
-    formatReference(referencePattern, { foglio: '3', colonna: '5', riga: 'B', titolo: 'Motori' }),
+    formatReference(
+      referencePattern,
+      { foglio: '3', colonna: '5', riga: 'B', titolo: 'Motori', ...sampleFields },
+      sampleContext,
+    ),
   );
   const unlinked = $derived.by(() => {
     void version;
@@ -497,7 +531,19 @@
 
   const masterRefPattern = $derived(getMasterRefPattern(view.doc));
   const masterRefPreview = $derived(
-    formatReference(masterRefPattern, { foglio: '2', colonna: '4', riga: 'C', titolo: 'Comandi' }),
+    formatReference(
+      masterRefPattern,
+      { foglio: '2', colonna: '4', riga: 'C', titolo: 'Comandi', ...sampleFields },
+      sampleContext,
+    ),
+  );
+  const contactRefPattern = $derived(getContactRefPattern(view.doc));
+  const contactRefPreview = $derived(
+    formatReference(
+      contactRefPattern,
+      { foglio: '5', colonna: '2', riga: 'A', titolo: 'Ausiliari', ...sampleFields },
+      sampleContext,
+    ),
   );
   const unlinkedContacts = $derived.by(() => {
     void version;
@@ -1185,6 +1231,54 @@
         /></label
       >
     </div>
+    {#if sheetFields.length}
+      <h3>Proprietà del foglio</h3>
+      <div class="grid">
+        {#each sheetFields as f (f.key)}
+          <label
+            >{f.label}
+            <input
+              type="text"
+              value={view.sheet.fields?.[f.key] ?? ''}
+              placeholder={f.value ? `${f.value} (progetto)` : ''}
+              onchange={(e) =>
+                editor.store.run(setSheetValue, {
+                  sheetId: view.sheet.id,
+                  key: f.key,
+                  value: text(e),
+                })}
+            /></label
+          >
+        {/each}
+        <label class="wide"
+          >Parti tra [ ] dei riferimenti uguali a questo foglio
+          <select
+            value={view.sheet.omitSameFields === undefined
+              ? 'project'
+              : view.sheet.omitSameFields
+                ? 'omit'
+                : 'show'}
+            onchange={(e) =>
+              editor.store.run(updateSheet, {
+                id: view.sheet.id,
+                set: {
+                  omitSameFields:
+                    text(e) === 'project' ? undefined : text(e) === 'omit' ? true : false,
+                },
+              })}
+          >
+            <option value="project"
+              >Come il progetto ({view.doc.settings.omitSameSheetFields
+                ? 'omesse'
+                : 'mostrate'})</option
+            >
+            <option value="show">Mostrate</option>
+            <option value="omit">Omesse</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint">Vuoto: vale il valore del progetto, in grigio.</p>
+    {/if}
     {@const bg = view.sheet.background}
     <h3>Sfondo</h3>
     {#if bg}
@@ -1410,8 +1504,20 @@
       </label>
       <p class="hint">
         Esempio: {referencePreview} · {'{foglio}'} = numero del foglio, {'{colonna}'}, {'{riga}'},
-        {'{titolo}'} = titolo del foglio del rimando collegato.
+        {'{titolo}'} = titolo del foglio del rimando collegato{#each sheetFields as f (f.key)}, {`{${f.key}}`}
+          = {f.label.toLowerCase()}{/each}. Una parte tra [ ] è facoltativa, es. [=.{'{zona}'}]/{'{foglio}'}.{'{colonna}'}.
       </p>
+      <label class="check"
+        ><input
+          type="checkbox"
+          checked={!!view.doc.settings.omitSameSheetFields}
+          onchange={(e) =>
+            editor.store.run(updateSettings, {
+              set: { omitSameSheetFields: e.currentTarget.checked || undefined },
+            })}
+        /> Ometti le parti tra [ ] uguali al foglio di partenza (rimandi e contatti; ogni foglio può scegliere
+        altrimenti)</label
+      >
       {#if unlinked.length > 0}
         <p class="warning">
           {unlinked.length}
@@ -1493,6 +1599,60 @@
         {'{foglio}'} = numero del foglio, {'{n}'} = prima, seconda… morsettiera di quel foglio. Una morsettiera
         personalizzata ha un nome suo e si usa su tutti i fogli.
       </p>
+    </details>
+    <details
+      open={openSections.has('Proprietà dei fogli')}
+      ontoggle={(e) => toggleSection('Proprietà dei fogli', e.currentTarget.open)}
+    >
+      <summary>Proprietà dei fogli</summary>
+      <p class="hint">
+        Proprietà di ogni foglio (es. Zona), da usare tra graffe nei riferimenti, nel cartiglio e
+        nelle sigle automatiche, es. {'{zona}'}. Il valore qui vale per i fogli che non ne scrivono
+        uno loro (scheda Foglio).
+      </p>
+      {#if sheetFields.length}
+        <ul class="strips">
+          {#each sheetFields as f, i (f.key)}
+            <li>
+              <input
+                type="text"
+                value={f.label}
+                aria-label="Nome della proprietà"
+                title={`Segnaposto {${f.key}}`}
+                onchange={(e) => {
+                  const label = text(e).trim();
+                  if (label) setFields(sheetFields.map((x, j) => (j === i ? { ...x, label } : x)));
+                }}
+              />
+              <input
+                type="text"
+                value={f.value ?? ''}
+                placeholder="Valore"
+                aria-label="Valore per tutti i fogli"
+                onchange={(e) => {
+                  const value = text(e).trim();
+                  setFields(
+                    sheetFields.map((x, j) => {
+                      if (j !== i) return x;
+                      const next = { ...x };
+                      if (value) next.value = value;
+                      else delete next.value;
+                      return next;
+                    }),
+                  );
+                }}
+              />
+              <code>{`{${f.key}}`}</code>
+              <button class="icon" title="Elimina la proprietà" onclick={() => removeSheetField(i)}
+                >×</button
+              >
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      <div class="actions">
+        <button onclick={addSheetField}>+ Nuova proprietà</button>
+      </div>
     </details>
     <details
       open={openSections.has('Proprietà dei dispositivi')}
@@ -1659,6 +1819,19 @@
       <p class="hint">
         Esempio: {masterRefPreview} · stessi segnaposto dei rimandi, riferiti alla bobina.
       </p>
+      <label
+        >Riferimento di ogni contatto nella tabella della bobina
+        <input
+          type="text"
+          value={contactRefPattern}
+          placeholder={DEFAULT_CONTACT_REF_PATTERN}
+          onchange={(e) =>
+            editor.store.run(updateSettings, {
+              set: { contactRefPattern: text(e) || undefined },
+            })}
+        />
+      </label>
+      <p class="hint">Esempio: {contactRefPreview} · riferito al contatto.</p>
       {#if unlinkedContacts.length > 0}
         <p class="warning">
           {unlinkedContacts.length}

@@ -3,7 +3,9 @@ export type PatternToken =
   | { kind: 'text'; text: string }
   | { kind: 'counter'; digits: number }
   | { kind: 'sheet' }
-  | { kind: 'column' };
+  | { kind: 'column' }
+  /** A sheet property, e.g. `{zona}` (see sheetfields.ts). */
+  | { kind: 'field'; key: string };
 
 export interface PatternContext {
   n: number;
@@ -11,12 +13,17 @@ export interface PatternContext {
   sheet: number;
   /** 1-based column of the sheet's reference grid. */
   column: number;
+  /** Values of the sheet properties. */
+  fields?: Record<string, string>;
 }
 
 export type ParsedPattern = { ok: true; tokens: PatternToken[] } | { ok: false; error: string };
 
-/** Parses a pattern; `{n}` is required so that numbers never repeat. */
-export function parsePattern(pattern: string): ParsedPattern {
+/**
+ * Parses a pattern; `{n}` is required so that numbers never repeat. `fields` are the
+ * keys of sheet properties allowed too (automatic labels).
+ */
+export function parsePattern(pattern: string, fields: readonly string[] = []): ParsedPattern {
   const tokens: PatternToken[] = [];
   let rest = pattern;
   let hasCounter = false;
@@ -41,10 +48,12 @@ export function parsePattern(pattern: string): ParsedPattern {
       tokens.push({ kind: 'sheet' });
     } else if (name === 'colonna') {
       tokens.push({ kind: 'column' });
+    } else if (fields.includes(name)) {
+      tokens.push({ kind: 'field', key: name });
     } else {
       return {
         ok: false,
-        error: `Segnaposto sconosciuto {${name}}: usa {n}, {n:2}, {foglio}, {colonna}.`,
+        error: `Segnaposto sconosciuto {${name}}: usa {n}, {n:2}, {foglio}, {colonna}${fields.map((f) => `, {${f}}`).join('')}.`,
       };
     }
     rest = rest.slice(close + 1);
@@ -80,6 +89,8 @@ export function formatPattern(tokens: readonly PatternToken[], ctx: PatternConte
           return String(ctx.sheet);
         case 'column':
           return String(ctx.column);
+        case 'field':
+          return ctx.fields?.[t.key] ?? '';
       }
     })
     .join('');

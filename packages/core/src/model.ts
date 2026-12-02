@@ -35,6 +35,10 @@ export interface Sheet {
   background?: SheetBackground;
   /** Hides CableWire's frame and title block (the background has its own); the grid stays. */
   hideFrame?: boolean;
+  /** Values of the project's sheet properties for this sheet (see ProjectSettings.sheetFields). */
+  fields?: Record<string, string>;
+  /** Omits optional parts `[...]` of references equal on both sheets; the project's choice when missing. */
+  omitSameFields?: boolean;
 }
 
 /**
@@ -344,6 +348,15 @@ export interface ProjectSettings {
    * see DEFAULT_MASTER_REF_PATTERN.
    */
   masterRefPattern?: string;
+  /**
+   * Reference of each contact in a coil's contact table, e.g. `{foglio}.{colonna}`;
+   * see DEFAULT_CONTACT_REF_PATTERN.
+   */
+  contactRefPattern?: string;
+  /** Properties every sheet has (e.g. Zona), usable as `{key}` in references, title blocks, labels. */
+  sheetFields?: SheetField[];
+  /** Omits optional parts `[...]` of references equal on both sheets (off: shown always). */
+  omitSameSheetFields?: boolean;
   /** Small "made with CableWire" line under the frame; shown unless set to false. */
   showCredit?: boolean;
   /**
@@ -368,6 +381,15 @@ export interface ProjectSettings {
 }
 
 /** A property of the project's devices (e.g. "Tensione"), optionally in the tables. */
+/** A property of every sheet, e.g. Zona; each sheet may give its own value. */
+export interface SheetField {
+  /** Placeholder key, e.g. `zona` for `{zona}`. */
+  key: string;
+  label: string;
+  /** Value of the sheets that do not give one. */
+  value?: string;
+}
+
 export interface DeviceField {
   /** Key in the elements' info, e.g. `tensione`. */
   key: string;

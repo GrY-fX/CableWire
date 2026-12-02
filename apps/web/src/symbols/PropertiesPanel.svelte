@@ -73,8 +73,12 @@
   const projectPlaceholders = $derived(
     openProject.deviceFields.map((f) => ({ key: f.key, label: f.label })),
   );
-  /** Title blocks: sheet and project values, then the project's fields. */
-  const TITLE_BLOCK_PLACEHOLDERS = [...TITLE_PLACEHOLDERS, ...TITLE_FIELDS];
+  /** Title blocks: sheet and project values, the sheet properties, then the project's fields. */
+  const TITLE_BLOCK_PLACEHOLDERS = $derived([
+    ...TITLE_PLACEHOLDERS,
+    ...openProject.sheetFields.map((f) => ({ key: f.key, label: `${f.label} (foglio)` })),
+    ...TITLE_FIELDS,
+  ]);
   /** Adds a placeholder to a title block text (the default text is replaced). */
   function appendPlaceholder(current: string, key: string): string {
     const value = `{${key}}`;
@@ -573,7 +577,11 @@
     <p class="hint">
       Valori iniziali dei campi quando il simbolo viene inserito nello schema. Per le sigle
       automatiche usa {'{foglio}'} e {'{n}'} (es. {'{foglio}'}K{'{n}'} → 1K1, 1K2… sul foglio 1),
-      {'{n:2}'} per due cifre.
+      {'{n:2}'} per due cifre.{#if openProject.sheetFields.length}
+        Proprietà dei fogli del progetto aperto: {#each openProject.sheetFields as f, i (f.key)}{i
+            ? ', '
+            : ''}{`{${f.key}}`}{/each} (es. {`{${openProject.sheetFields[0]!.key}}`}K{'{n}'}: il
+        numero conta su tutti i fogli con lo stesso valore).{/if}
     </p>
     {#each infoRows as [key, value], i (key + i)}
       <div class="row">

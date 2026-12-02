@@ -146,6 +146,8 @@ const sheet = v.object({
     }),
   ),
   hideFrame: v.exactOptional(v.boolean()),
+  fields: v.exactOptional(v.record(v.string(), v.string())),
+  omitSameFields: v.exactOptional(v.boolean()),
 });
 
 const image = v.object({
@@ -244,6 +246,11 @@ export const projectSchema = v.object({
     wireNumberMode: v.exactOptional(numberMode),
     referencePattern: v.exactOptional(v.string()),
     masterRefPattern: v.exactOptional(v.string()),
+    contactRefPattern: v.exactOptional(v.string()),
+    sheetFields: v.exactOptional(
+      v.array(v.object({ key: v.string(), label: v.string(), value: v.exactOptional(v.string()) })),
+    ),
+    omitSameSheetFields: v.exactOptional(v.boolean()),
     showCredit: v.exactOptional(v.boolean()),
     bindingMargin: v.exactOptional(
       v.object({

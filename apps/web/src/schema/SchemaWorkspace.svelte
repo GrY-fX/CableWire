@@ -6,6 +6,7 @@
     createStore,
     importSymbol,
     getDeviceFields,
+    getSheetFields,
     LIST_NAMES,
     projectLists,
     setTitleBlock,
@@ -125,6 +126,7 @@
   $effect(() => {
     void version;
     openProject.deviceFields = getDeviceFields(store.doc);
+    openProject.sheetFields = getSheetFields(store.doc);
   });
 
   const view = $derived.by(() => {

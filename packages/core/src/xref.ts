@@ -3,7 +3,7 @@ import type { Bounds } from './geometry.ts';
 import { elementBounds, symbolBounds, TEXT_WIDTH_RATIO } from './geometry.ts';
 import { contactType, slavesOf } from './masters.ts';
 import type { Element, MasterType, Primitive, ProjectDoc, SymbolDef, XrefStyle } from './model.ts';
-import { referenceValues } from './references.ts';
+import { formatReference, referenceContext, referenceValues } from './references.ts';
 
 // The contacts of a master, in one of two styles: a table under it (NA and NC
 // columns, one row per contact with its terminals and where it is, power contacts in
@@ -34,7 +34,7 @@ export function xrefContacts(doc: ProjectDoc, master: Element): XrefContacts {
     const row = (terminals: string): XrefRow => ({
       slave: slave.id,
       terminals,
-      ref: shortRef(doc, slave),
+      ref: shortRef(doc, slave, master),
     });
     switch (contactType(doc, slave)) {
       case 'nc':
@@ -62,10 +62,20 @@ export function xrefContacts(doc: ProjectDoc, master: Element): XrefContacts {
   return result;
 }
 
-/** Where an element is, as sheet.column (e.g. `2.5`). */
-function shortRef(doc: ProjectDoc, element: Element): string {
-  const values = referenceValues(doc, element);
-  return `${values['foglio']}.${values['colonna']}`;
+/** Reference of a contact in a coil's table; see DEFAULT_CONTACT_REF_PATTERN. */
+export const DEFAULT_CONTACT_REF_PATTERN = '{foglio}.{colonna}';
+
+export function getContactRefPattern(doc: ProjectDoc): string {
+  return doc.settings.contactRefPattern ?? DEFAULT_CONTACT_REF_PATTERN;
+}
+
+/** Where a contact is, written on its master's sheet (e.g. `2.5`). */
+function shortRef(doc: ProjectDoc, slave: Element, master: Element): string {
+  return formatReference(
+    getContactRefPattern(doc),
+    referenceValues(doc, slave),
+    referenceContext(doc, master),
+  );
 }
 
 export interface XrefText {
@@ -226,7 +236,7 @@ function contactsLayout(doc: ProjectDoc, master: Element, bounds: Bounds): XrefL
     const symbol = doc.symbols[slave.symbolId];
     const b = symbol && drawingBounds(symbol);
     if (!symbol || !b) continue;
-    const ref = shortRef(doc, slave);
+    const ref = shortRef(doc, slave, master);
     const scale = GLYPH_HEIGHT / Math.max(b.maxY - b.minY, 1);
     const glyphWidth = (b.maxX - b.minX) * scale;
     const itemWidth = Math.max(glyphWidth, XREF_TEXT_SIZE);

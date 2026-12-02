@@ -20,6 +20,7 @@ import { followsPattern, labelPatterns, nextLabel } from '../labels.ts';
 import { findStrip, nextTerminalNo } from '../strips.ts';
 import { nextReferenceId } from '../references.ts';
 import { nextCableLabel } from '../cables.ts';
+import { sheetFieldKeys } from '../sheetfields.ts';
 
 /** A self-contained piece of a sheet, as copied to the clipboard. */
 export interface Fragment {
@@ -142,7 +143,7 @@ export const pasteFragment = defineCommand<{
       }
     }
     // Automatic labels (e.g. {foglio}K{n}) get the next free number on this sheet.
-    for (const { key, tokens } of labelPatterns(symbol)) {
+    for (const { key, tokens } of labelPatterns(symbol, sheetFieldKeys(doc))) {
       if (!followsPattern(element.info[key] ?? '', tokens)) continue;
       const taken = (takenLabels[key] ??= []);
       const label = nextLabel(doc, sheetId, key, tokens, element, taken);

@@ -1,5 +1,5 @@
 import type { ContactType, Element, ProjectDoc } from './model.ts';
-import { formatReference, referenceValues } from './references.ts';
+import { formatReference, referenceContext, referenceValues } from './references.ts';
 
 // Coils and their contacts (symbols of kind `master` and `slave`). A contact points
 // to its coil with `link`; the coil stores nothing, its contacts are those pointing
@@ -68,7 +68,13 @@ export function slaveLabel(doc: ProjectDoc, slave: Element): string {
 /** Where the coil of a contact is (e.g. `/2.4`); empty when not linked. */
 export function masterRef(doc: ProjectDoc, slave: Element): string {
   const master = masterOf(doc, slave);
-  return master ? formatReference(getMasterRefPattern(doc), referenceValues(doc, master)) : '';
+  return master
+    ? formatReference(
+        getMasterRefPattern(doc),
+        referenceValues(doc, master),
+        referenceContext(doc, slave),
+      )
+    : '';
 }
 
 /** Contacts without a coil, for warnings. */

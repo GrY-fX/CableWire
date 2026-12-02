@@ -3,6 +3,7 @@ import type { Element, ProjectDoc } from './model.ts';
 import { getPotentials, terminalKey } from './potentials.ts';
 import { columnAt, rowAt, rowLabel } from './sheet.ts';
 import { titleBlockReserve } from './titleblock.ts';
+import { omitsSameFields, sheetFieldKeys, sheetValues } from './sheetfields.ts';
 
 // Sheet references (symbols of kind `report`) continue a wire on another sheet. An
 // outgoing reference is linked to one incoming reference (1:1, `link` on both sides);
@@ -99,20 +100,67 @@ export function referenceValues(doc: ProjectDoc, element: Element): Record<strin
     colonna: String(columnAt(sheet, element)),
     riga: rowLabel(rowAt(sheet, element, titleBlockReserve(doc))),
     titolo: sheet.title,
+    ...sheetValues(doc, sheet),
   };
 }
 
-/** Fills a reference pattern; unknown placeholders stay as written, missing values are "?". */
-export function formatReference(pattern: string, values: Record<string, string>): string {
-  return pattern.replace(/\{(\w+)\}/g, (all, name: string) =>
-    (REFERENCE_PLACEHOLDERS as readonly string[]).includes(name) ? (values[name] ?? '?') : all,
-  );
+/** How a reference drawn on a sheet is written: that sheet's values and whether `[...]` may go. */
+export interface ReferenceContext {
+  /** Sheet properties that can be filled in (besides foglio, colonna, riga, titolo). */
+  fields: readonly string[];
+  /** Values of the sheet the text is drawn on. */
+  from?: Record<string, string>;
+  /** Omit an optional part `[...]` whose sheet properties are equal on both sheets. */
+  omit?: boolean;
+}
+
+/** Context of a reference text drawn on `element`'s sheet. */
+export function referenceContext(doc: ProjectDoc, element: Element): ReferenceContext {
+  const sheet = doc.sheets[element.sheetId];
+  return {
+    fields: sheetFieldKeys(doc),
+    from: sheetValues(doc, sheet),
+    omit: omitsSameFields(doc, sheet),
+  };
+}
+
+/**
+ * Fills a reference pattern; unknown placeholders stay as written, missing values are
+ * "?". A part in square brackets is optional: with `omit`, it goes when every sheet
+ * property in it has the same value as on the sheet the text is drawn on (`from`);
+ * otherwise only the brackets go.
+ */
+export function formatReference(
+  pattern: string,
+  values: Record<string, string>,
+  context: ReferenceContext = { fields: [] },
+): string {
+  const known = [...REFERENCE_PLACEHOLDERS, ...context.fields];
+  const fill = (text: string) =>
+    text.replace(/\{(\w+)\}/g, (all, name: string) =>
+      known.includes(name) ? (values[name] ?? '?') : all,
+    );
+  const optional = pattern.replace(/\[([^\]]*)\]/g, (_all, part: string) => {
+    const names = [...part.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
+    const props = names.filter((n) => context.fields.includes(n));
+    const same =
+      context.omit &&
+      context.from &&
+      props.length > 0 &&
+      props.every((n) => values[n] !== undefined && values[n] === context.from![n]);
+    return same ? '' : part;
+  });
+  return fill(optional);
 }
 
 /** Text telling where the wire continues (the linked reference's place), "?" if unlinked. */
 export function referenceTarget(doc: ProjectDoc, element: Element): string {
   const partner = linkedReport(doc, element);
-  return formatReference(getReferencePattern(doc), partner ? referenceValues(doc, partner) : {});
+  return formatReference(
+    getReferencePattern(doc),
+    partner ? referenceValues(doc, partner) : {},
+    referenceContext(doc, element),
+  );
 }
 
 /** References with no partner, for warnings. */
