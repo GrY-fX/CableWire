@@ -1,8 +1,10 @@
 import {
   BAND,
+  columnName,
   getTitleBlock,
+  gridStyle,
   readableText,
-  rowLabel,
+  rowName,
   sheetLayout,
   titleBlockPlacement,
   titleBlockReserve,
@@ -34,26 +36,36 @@ export function buildFrame(
 ): SceneNode {
   // A title block spanning the width keeps the bottom of the frame: rows end above it.
   const reserve = titleBlockReserve(doc);
-  const { frame, drawing } = sheetLayout(sheet, reserve);
+  const style = gridStyle(doc, sheet);
+  const { frame, grid, bands } = sheetLayout(sheet, reserve, style);
   const parts: string[] = [rect(frame)];
   const texts: SceneNode[] = [];
   const text = (x: number, y: number, value: string, size: number, anchor: 'start' | 'middle') =>
     texts.push({ kind: 'text', x, y, text: value, size, anchor, classes: ['text'] });
 
-  parts.push(line(drawing.x, frame.y, drawing.x, frame.y + frame.height - reserve));
-  parts.push(line(frame.x, drawing.y, frame.x + frame.width, drawing.y));
-
-  const colWidth = drawing.width / sheet.cols;
-  for (let c = 0; c < sheet.cols; c++) {
-    const x = drawing.x + c * colWidth;
-    if (c > 0) parts.push(line(x, frame.y, x, drawing.y));
-    text(x + colWidth / 2, frame.y + BAND / 2, String(c + 1), 2.5, 'middle');
+  // Bands of column numbers (top) and row names (left), unless hidden; the columns and
+  // rows divide the grid area, which may start at the frame's edge (docs/reference-grid-design.md).
+  if (bands.rows) {
+    const x = frame.x + bands.rows;
+    parts.push(line(x, frame.y, x, frame.y + frame.height - reserve));
   }
-  const rowHeight = drawing.height / sheet.rows;
-  for (let r = 0; r < sheet.rows; r++) {
-    const y = drawing.y + r * rowHeight;
-    if (r > 0) parts.push(line(frame.x, y, drawing.x, y));
-    text(frame.x + BAND / 2, y + rowHeight / 2, rowLabel(r), 2.5, 'middle');
+  if (bands.cols) {
+    const y = frame.y + bands.cols;
+    parts.push(line(frame.x, y, frame.x + frame.width, y));
+    const colWidth = grid.width / sheet.cols;
+    for (let c = 0; c < sheet.cols; c++) {
+      const x = grid.x + c * colWidth;
+      if (c > 0) parts.push(line(x, frame.y, x, y));
+      text(x + colWidth / 2, frame.y + BAND / 2, columnName(style, c + 1), 2.5, 'middle');
+    }
+  }
+  if (bands.rows) {
+    const rowHeight = grid.height / sheet.rows;
+    for (let r = 0; r < sheet.rows; r++) {
+      const y = grid.y + r * rowHeight;
+      if (r > 0) parts.push(line(frame.x, y, frame.x + bands.rows, y));
+      text(frame.x + BAND / 2, y + rowHeight / 2, rowName(style, r), 2.5, 'middle');
+    }
   }
 
   // Credit line, small, in the paper margin under the frame (unless turned off).

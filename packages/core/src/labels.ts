@@ -5,7 +5,7 @@ import type { ElementId, SheetId } from './ids.ts';
 import type { Element, Point, ProjectDoc, SymbolDef } from './model.ts';
 import type { Op } from './ops.ts';
 import { patch } from './ops.ts';
-import { columnAt } from './sheet.ts';
+import { columnAt, columnNumber, gridStyle } from './sheet.ts';
 import { sheetFieldKeys, sheetValues } from './sheetfields.ts';
 
 // Automatic labels: a default field of a symbol may be a pattern such as
@@ -108,7 +108,7 @@ export function nextLabel(
   }
   let n = 1;
   while (used.has(n)) n++;
-  const column = sheet ? columnAt(sheet, at) : 1;
+  const column = sheet ? columnNumber(doc, sheet, at) : 1;
   return formatPattern(tokens, { n, sheet: sheetNo, column, fields });
 }
 
@@ -127,7 +127,7 @@ export function resolveDefaultInfo(
   const info = { ...symbol.defaultInfo };
   const sheet = doc.sheets[sheetId];
   const sheetNo = String(doc.sheetOrder.indexOf(sheetId) + 1);
-  const column = String(sheet ? columnAt(sheet, at) : 1);
+  const column = String(sheet ? columnNumber(doc, sheet, at) : 1);
   const fields = sheetValues(doc, sheet);
   for (const [key, value] of Object.entries(info)) {
     if (!value.includes('{')) continue;
@@ -151,7 +151,7 @@ function numberingOrder(doc: ProjectDoc) {
     const sb = doc.sheets[b.sheetId];
     return (
       doc.sheetOrder.indexOf(a.sheetId) - doc.sheetOrder.indexOf(b.sheetId) ||
-      (sa && sb ? columnAt(sa, a) - columnAt(sb, b) : 0) ||
+      (sa && sb ? columnAt(sa, a, gridStyle(doc, sa)) - columnAt(sb, b, gridStyle(doc, sb)) : 0) ||
       a.y - b.y ||
       a.x - b.x
     );
@@ -187,7 +187,7 @@ export function renumberLabelsOps(doc: ProjectDoc, sheetId?: SheetId): Op[] {
       const group = `${key}|${symbol.defaultInfo[key]}|${scope}`;
       const n = (counters.get(group) ?? 0) + 1;
       counters.set(group, n);
-      const column = columnAt(grid, element);
+      const column = columnNumber(doc, grid, element);
       const next = formatPattern(tokens, { n, sheet: sheetNo, column, fields });
       if (next === value) continue;
       const info = changed.get(element.id) ?? { ...element.info };

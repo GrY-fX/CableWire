@@ -5,7 +5,7 @@ import { getNumbering } from '../model.ts';
 import { potentialNumberOps } from '../numbering.ts';
 import type { Op } from '../ops.ts';
 import { getPotentials } from '../potentials.ts';
-import { columnAt } from '../sheet.ts';
+import { columnAt, columnName, gridStyle } from '../sheet.ts';
 import { formatPattern, parsePattern } from './rule.ts';
 import { sourceValues } from './sources.ts';
 import type { PatternContext, PatternToken } from './rule.ts';
@@ -48,7 +48,12 @@ export function potentialsInReadingOrder(doc: ProjectDoc): PotentialInfo[] {
       const ends = [endPosition(doc, w.from), endPosition(doc, w.to)];
       for (const point of [...ends, ...w.bends]) {
         if (!point) continue;
-        const key: Key = [sheetIndex, columnAt(sheet, point), point.y, point.x];
+        const key: Key = [
+          sheetIndex,
+          columnAt(sheet, point, gridStyle(doc, sheet)),
+          point.y,
+          point.x,
+        ];
         if (!best || before(key, best.key)) best = { key, sheet: w.sheetId, point };
       }
     }
@@ -62,7 +67,10 @@ export function potentialsInReadingOrder(doc: ProjectDoc): PotentialInfo[] {
         number: numbered?.props.number,
         locked: wires.some((w) => w.props.numberLocked && w.props.number),
         sheet: best.sheet,
-        context: { sheet: best.key[0], column: best.key[1] },
+        context: {
+          sheet: best.key[0],
+          column: Number(columnName(gridStyle(doc, doc.sheets[best.sheet]), best.key[1])),
+        },
       },
     });
   }

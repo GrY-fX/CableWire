@@ -2,7 +2,7 @@ import type { ElementId } from './ids.ts';
 import type { Element, ProjectDoc, TerminalStrip } from './model.ts';
 import type { Op } from './ops.ts';
 import { patch } from './ops.ts';
-import { columnAt } from './sheet.ts';
+import { columnAt, gridStyle } from './sheet.ts';
 
 // Terminal strips: every terminal (symbol of kind `terminal`) may belong to a strip of
 // the project and have a number in it; it is then labelled `strip:number` (X1:1).
@@ -66,7 +66,7 @@ function numberingOrder(doc: ProjectDoc) {
     const sb = doc.sheets[b.sheetId];
     return (
       doc.sheetOrder.indexOf(a.sheetId) - doc.sheetOrder.indexOf(b.sheetId) ||
-      (sa && sb ? columnAt(sa, a) - columnAt(sb, b) : 0) ||
+      (sa && sb ? columnAt(sa, a, gridStyle(doc, sa)) - columnAt(sb, b, gridStyle(doc, sb)) : 0) ||
       a.y - b.y ||
       a.x - b.x
     );

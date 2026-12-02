@@ -19,7 +19,7 @@ import type {
   WireEnd,
 } from './model.ts';
 import { isJunctionEnd } from './model.ts';
-import { columnAt } from './sheet.ts';
+import { columnNumber } from './sheet.ts';
 import { getStrips, stripName, terminalLabel, terminalsOf } from './strips.ts';
 
 // Lists of a project for printing (wires, devices, cables, terminal strips), as plain
@@ -87,7 +87,7 @@ export function shownLabel(doc: ProjectDoc, element: Element): string {
 /** "sheet.column" of a point, e.g. 2.4. */
 export function sheetColumn(doc: ProjectDoc, sheetId: SheetId, p: Point): string {
   const sheet = doc.sheets[sheetId];
-  return `${doc.sheetOrder.indexOf(sheetId) + 1}.${sheet ? columnAt(sheet, p) : 1}`;
+  return `${doc.sheetOrder.indexOf(sheetId) + 1}.${sheet ? columnNumber(doc, sheet, p) : 1}`;
 }
 
 /** What is at a wire's end: `label:terminal` of a device, or the junction's place. */

@@ -126,6 +126,15 @@ const sheetText = v.object({
   rotation: v.exactOptional(v.picklist([0, 90, 180, 270])),
 });
 
+const gridStyle = v.object({
+  colNumbers: v.exactOptional(v.boolean()),
+  colStart: v.exactOptional(v.picklist([0, 1])),
+  colIncludesBand: v.exactOptional(v.boolean()),
+  rows: v.exactOptional(v.picklist(['letters', 'numbers', 'hidden'])),
+  rowStart: v.exactOptional(v.picklist([0, 1])),
+  rowIncludesBand: v.exactOptional(v.boolean()),
+});
+
 const sheet = v.object({
   id: id<SheetId>(),
   title: v.string(),
@@ -148,6 +157,7 @@ const sheet = v.object({
   hideFrame: v.exactOptional(v.boolean()),
   fields: v.exactOptional(v.record(v.string(), v.string())),
   omitSameFields: v.exactOptional(v.boolean()),
+  grid: v.exactOptional(gridStyle),
 });
 
 const image = v.object({
@@ -251,6 +261,7 @@ export const projectSchema = v.object({
       v.array(v.object({ key: v.string(), label: v.string(), value: v.exactOptional(v.string()) })),
     ),
     omitSameSheetFields: v.exactOptional(v.boolean()),
+    grid: v.exactOptional(gridStyle),
     showCredit: v.exactOptional(v.boolean()),
     bindingMargin: v.exactOptional(
       v.object({

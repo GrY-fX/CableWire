@@ -39,6 +39,26 @@ export interface Sheet {
   fields?: Record<string, string>;
   /** Omits optional parts `[...]` of references equal on both sheets; the project's choice when missing. */
   omitSameFields?: boolean;
+  /** This sheet's own reference grid style, instead of the project's. */
+  grid?: GridStyle;
+}
+
+/**
+ * How the reference grid is numbered and drawn (docs/reference-grid-design.md);
+ * missing fields keep today's frame: columns from 1, rows A, B, C…, both bands shown.
+ */
+export interface GridStyle {
+  /** Column numbers in their band on top; false removes the band. */
+  colNumbers?: boolean;
+  colStart?: 0 | 1;
+  /** The first column starts at the frame's edge, the row band inside it. */
+  colIncludesBand?: boolean;
+  /** Row names in their band on the left: letters, numbers, or no band. */
+  rows?: 'letters' | 'numbers' | 'hidden';
+  /** First row number (with numbers; letters always start from A). */
+  rowStart?: 0 | 1;
+  /** The first row starts at the frame's top edge, the column band inside it. */
+  rowIncludesBand?: boolean;
 }
 
 /**
@@ -357,6 +377,8 @@ export interface ProjectSettings {
   sheetFields?: SheetField[];
   /** Omits optional parts `[...]` of references equal on both sheets (off: shown always). */
   omitSameSheetFields?: boolean;
+  /** Reference grid style of the sheets that have none of their own. */
+  grid?: GridStyle;
   /** Small "made with CableWire" line under the frame; shown unless set to false. */
   showCredit?: boolean;
   /**

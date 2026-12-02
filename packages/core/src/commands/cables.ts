@@ -16,7 +16,7 @@ import { newId } from '../ids.ts';
 import type { Cable, Conductor, ProjectDoc } from '../model.ts';
 import type { Op, Patch } from '../ops.ts';
 import { del, patch, put } from '../ops.ts';
-import { columnAt } from '../sheet.ts';
+import { columnAt, gridStyle } from '../sheet.ts';
 
 /** Ops taking wires out of the cables they are in (their conductors become spare). */
 function releaseOps(doc: ProjectDoc, wires: ReadonlySet<WireId>, except?: CableId): Op[] {
@@ -221,7 +221,7 @@ export function renumberCablesOps(doc: ProjectDoc): Op[] {
     const s = sheet && doc.sheets[sheet];
     return {
       sheet: sheet ? doc.sheetOrder.indexOf(sheet) : Infinity,
-      column: s ? columnAt(s, at) : 0,
+      column: s ? columnAt(s, at, gridStyle(doc, s)) : 0,
       ...at,
     };
   };

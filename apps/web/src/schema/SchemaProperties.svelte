@@ -122,6 +122,7 @@
   import { parseItemKey } from '@cablewire/editor';
   import type { SchematicEditor } from '@cablewire/editor';
   import CablePanel from './CablePanel.svelte';
+  import GridStyleFields from './GridStyleFields.svelte';
   import LockIcon from './LockIcon.svelte';
   import { loadOpenSections, saveOpenSections } from './preferences.ts';
   import { rememberSheetFormat } from './sheetFormat.ts';
@@ -1231,6 +1232,28 @@
         /></label
       >
     </div>
+    <h3>Griglia dei riferimenti</h3>
+    <label class="check"
+      ><input
+        type="checkbox"
+        checked={!!view.sheet.grid}
+        onchange={(e) =>
+          editor.store.run(updateSheet, {
+            id: view.sheet.id,
+            set: {
+              grid: e.currentTarget.checked ? { ...view.doc.settings.grid } : undefined,
+            },
+          })}
+      /> Griglia propria di questo foglio</label
+    >
+    {#if view.sheet.grid}
+      <GridStyleFields
+        style={view.sheet.grid}
+        onchange={(grid) => editor.store.run(updateSheet, { id: view.sheet.id, set: { grid } })}
+      />
+    {:else}
+      <p class="hint">Come il progetto (scheda Progetto → Griglia dei riferimenti).</p>
+    {/if}
     {#if sheetFields.length}
       <h3>Proprietà del foglio</h3>
       <div class="grid">
@@ -1483,6 +1506,24 @@
       <p class="hint">
         Nel cartiglio ogni campo si scrive tra graffe, es. {'{cliente}'}; un campo libero usa il suo
         nome. Svuotando un campo libero lo si toglie.
+      </p>
+    </details>
+    <details
+      open={openSections.has('Griglia dei riferimenti')}
+      ontoggle={(e) => toggleSection('Griglia dei riferimenti', e.currentTarget.open)}
+    >
+      <summary>Griglia dei riferimenti</summary>
+      <GridStyleFields
+        style={view.doc.settings.grid}
+        onchange={(grid) =>
+          editor.store.run(updateSettings, {
+            set: { grid: Object.keys(grid).length ? grid : undefined },
+          })}
+      />
+      <p class="hint">
+        Numeri e lettere della cornice per tutti i fogli; un foglio può avere la sua griglia (scheda
+        Foglio). Nascondendo i numeri o le lettere la loro fascia sparisce, ma la griglia continua a
+        dare la posizione ai riferimenti. Il foglio aperto mostra subito il risultato.
       </p>
     </details>
     <details

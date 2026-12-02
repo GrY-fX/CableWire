@@ -1,7 +1,7 @@
 import type { WireId } from './ids.ts';
 import type { Element, ProjectDoc } from './model.ts';
 import { getPotentials, terminalKey } from './potentials.ts';
-import { columnAt, rowAt, rowLabel } from './sheet.ts';
+import { columnNumber, rowNameAt } from './sheet.ts';
 import { titleBlockReserve } from './titleblock.ts';
 import { omitsSameFields, sheetFieldKeys, sheetValues } from './sheetfields.ts';
 
@@ -97,8 +97,8 @@ export function referenceValues(doc: ProjectDoc, element: Element): Record<strin
   if (!sheet) return {};
   return {
     foglio: String(doc.sheetOrder.indexOf(sheet.id) + 1),
-    colonna: String(columnAt(sheet, element)),
-    riga: rowLabel(rowAt(sheet, element, titleBlockReserve(doc))),
+    colonna: String(columnNumber(doc, sheet, element)),
+    riga: rowNameAt(doc, sheet, element, titleBlockReserve(doc)),
     titolo: sheet.title,
     ...sheetValues(doc, sheet),
   };

@@ -1,4 +1,4 @@
-import { createSheet, sheetLayout, titleBlockReserve } from '@cablewire/core';
+import { createSheet, gridStyle, sheetLayout, titleBlockReserve } from '@cablewire/core';
 import type { ListTable, ProjectDoc, Sheet } from '@cablewire/core';
 import type { Scene, SceneNode } from './scene.ts';
 import { buildFrame } from './sheet.ts';
@@ -31,7 +31,7 @@ export function tableSheet(doc: ProjectDoc, title: string): Sheet {
 
 /** Room for the table on a page: the drawing area inside a small margin. */
 function tableArea(doc: ProjectDoc, sheet: Sheet) {
-  const { drawing } = sheetLayout(sheet, titleBlockReserve(doc));
+  const { drawing } = sheetLayout(sheet, titleBlockReserve(doc), gridStyle(doc, sheet));
   return {
     x: drawing.x + MARGIN,
     y: drawing.y + MARGIN,
